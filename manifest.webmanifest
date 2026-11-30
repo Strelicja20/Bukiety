@@ -1,0 +1,11 @@
+{
+  "name": "Bukiety – rozliczenia",
+  "short_name": "Bukiety",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f6",
+  "theme_color": "#315b48",
+  "lang": "pl",
+  "description": "Ewidencja bukietów i rozliczeń pracownic kwiaciarni"
+}

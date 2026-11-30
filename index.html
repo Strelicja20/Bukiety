@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#315b48">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Bukiety – rozliczenia</title>
+<style>
+:root{color-scheme:light;--green:#315b48;--pale:#edf3ee;--line:#e1e7e2;--muted:#68756c}
+*{box-sizing:border-box}body{margin:0;background:#f6f8f6;color:#1c2820;font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:560px;margin:auto;padding:18px 14px 40px}.head{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 16px}
+h1{font-size:23px;margin:0}small,.muted{color:var(--muted)}.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.stat,.card{background:white;border:1px solid var(--line);border-radius:16px;padding:14px}.stat small{display:block}.stat strong{font-size:25px;display:block;margin-top:3px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#e9eee9;border-radius:13px;padding:4px;margin:14px 0}
+nav button{border:0;background:transparent;color:#425147;padding:10px 3px;border-radius:10px;font-weight:650;font-size:13px}
+nav button.active{background:white;color:var(--green);box-shadow:0 1px 4px #0001}
+label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}
+input,select{width:100%;padding:12px;border:1px solid #d5ded6;border-radius:10px;background:white;font:inherit;color:#1c2820}
+button{cursor:pointer} .primary,.secondary,.danger{border:0;border-radius:11px;padding:12px 14px;font:inherit;font-weight:650}
+.primary{background:var(--green);color:white;width:100%;margin-top:13px}.secondary{background:var(--pale);color:var(--green)}.danger{background:#fff0ef;color:#a52d25}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.row .grow{flex:1;min-width:0}
+.card{margin:10px 0}.amount{font-weight:750;color:var(--green);font-size:19px}
+hr{border:0;border-top:1px solid var(--line);margin:13px 0}.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.hidden{display:none!important}.empty{text-align:center;color:var(--muted);padding:24px 8px}
+.pill{font-size:12px;background:var(--pale);color:var(--green);border-radius:30px;padding:5px 9px}
+.total{background:var(--pale);border-radius:13px;padding:14px;margin-top:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;margin:20px 0}
+</style>
+</head>
+<body>
+<main>
+ <div class="head"><div><h1>🌸 Bukiety – rozliczenia</h1><small>Ewidencja bukietów do kwiatomatów</small></div><span class="pill">Moja kwiaciarnia</span></div>
+ <section class="stats">
+  <div class="stat"><small>Bukiety w miesiącu</small><strong id="statQty">0</strong></div>
+  <div class="stat"><small>Do wypłaty</small><strong class="amount" id="statPay">0,00 zł</strong></div>
+ </section>
+ <nav>
+  <button class="active" data-tab="add">Dodaj</button><button data-tab="history">Historia</button><button data-tab="month">Miesiąc</button><button data-tab="staff">Osoby</button>
+ </nav>
+ <section id="add">
+  <div class="card">
+   <h3>Dodaj bukiety</h3>
+   <label for="worker">Pracownica</label><select id="worker"></select>
+   <label for="entryDate">Data przygotowania</label><input id="entryDate" type="date">
+   <label for="qty">Liczba bukietów</label><input id="qty" type="number" min="1" step="1" value="1">
+   <div class="total"><small>Stawka za bukiet</small><div id="ratePreview" class="amount">0,00 zł</div><small>Wartość wpisu</small><div id="entryValue" class="amount">0,00 zł</div></div>
+   <button class="primary" id="saveEntry">＋ Zapisz bukiety</button>
+  </div>
+ </section>
+ <section id="history" class="hidden">
+  <label for="historyMonth">Wybierz miesiąc</label><input id="historyMonth" type="month">
+  <div id="historyList"></div>
+ </section>
+ <section id="month" class="hidden">
+  <label for="reportMonth">Miesiąc rozliczenia</label><input id="reportMonth" type="month">
+  <div id="monthReport"></div>
+  <button class="secondary" id="copyReport" style="width:100%;margin-top:12px">Kopiuj rozliczenie miesiąca</button>
+  <button class="secondary" id="csvReport" style="width:100%;margin-top:8px">Eksportuj CSV</button>
+ </section>
+ <section id="staff" class="hidden">
+  <div id="staffList"></div>
+  <div class="card"><h3>Dodaj nową pracownicę</h3><label for="newName">Imię i nazwisko</label><input id="newName" placeholder="Imię i nazwisko"><label for="newRate">Stawka za bukiet (zł)</label><input id="newRate" type="number" min="0" step="0.01" value="5"><button class="primary" id="addStaff">Dodaj osobę</button></div>
+ </section>
+ <footer>Dane są zapisywane lokalnie na tym urządzeniu. Warto regularnie eksportować kopię rozliczeń.</footer>
+</main>
+<script>
+const KEY='bukiety-data-v1';
+const today=new Date(), iso=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)};
+const monthNow=iso(today).slice(0,7);
+let data=JSON.parse(localStorage.getItem(KEY)||'null')||{staff:[],entries:[],nextId:1,nextStaff:1};
+const $=id=>document.getElementById(id);
+const money=n=>Number(n||0).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł';
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function selectedWorker(){return data.staff.find(w=>String(w.id)===$('worker').value)}
+function monthEntries(m){return data.entries.filter(e=>e.date.startsWith(m))}
+function totalFor(es){return es.reduce((s,e)=>s+e.qty*e.rate,0)}
+function render(){
+ const old=$('worker').value;
+ $('worker').innerHTML=data.staff.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
+ if(data.staff.some(w=>String(w.id)===old))$('worker').value=old;
+ if(!data.staff.length)$('worker').innerHTML='<option value="">Najpierw dodaj pracownicę</option>';
+ const m=$('reportMonth').value||monthNow, es=monthEntries(m);
+ $('statQty').textContent=es.reduce((s,e)=>s+e.qty,0);$('statPay').textContent=money(totalFor(es));
+ const w=selectedWorker();$('ratePreview').textContent=w?money(w.rate):'—';
+ $('entryValue').textContent=w?money(w.rate*Math.max(0,Number($('qty').value)||0)):'—';
+ renderHistory();renderMonth();renderStaff();
+}
+function renderHistory(){
+ const m=$('historyMonth').value||monthNow, es=monthEntries(m).slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ $('historyList').innerHTML=es.length?es.map(e=>{const w=data.staff.find(x=>x.id===e.workerId);return `<div class="card"><div class="row"><div class="grow"><b>${esc(w?.name||'Usunięta pracownica')}</b><br><small>${e.date} · ${e.qty} bukietów × ${money(e.rate)}</small></div><b>${money(e.qty*e.rate)}</b></div><div class="actions"><button class="secondary" onclick="editEntry(${e.id})">Edytuj</button><button class="danger" onclick="deleteEntry(${e.id})">Usuń</button></div></div>`}).join(''):'<div class="empty">Brak wpisów w tym miesiącu.</div>';
+}
+function renderMonth(){
+ const m=$('reportMonth').value||monthNow, es=monthEntries(m);
+ $('monthReport').innerHTML=data.staff.map(w=>{const rows=es.filter(e=>e.workerId===w.id);return `<div class="card"><b>${esc(w.name)}</b><div class="row"><small>Liczba bukietów</small><b>${rows.reduce((s,e)=>s+e.qty,0)}</b></div><div class="row"><small>Wynagrodzenie</small><b class="amount">${money(totalFor(rows))}</b></div></div>`}).join('')+`<div class="total"><small>Razem za ${esc(m)}</small><div class="amount" style="font-size:25px">${money(totalFor(es))}</div><small>${es.reduce((s,e)=>s+e.qty,0)} bukietów</small></div>`;
+}
+function renderStaff(){
+ $('staffList').innerHTML=data.staff.length?data.staff.map(w=>`<div class="card"><label>Imię i nazwisko</label><input value="${esc(w.name)}" onchange="updateStaff(${w.id},'name',this.value)"><label>Stawka za bukiet (zł)</label><input type="number" min="0" step="0.01" value="${w.rate}" onchange="updateStaff(${w.id},'rate',this.value)"><small>Nowa stawka obowiązuje dla kolejnych wpisów.</small><div class="actions"><button class="danger" onclick="removeStaff(${w.id})">Usuń pracownicę</button></div></div>`).join(''):'<div class="empty">Dodaj pierwszą pracownicę poniżej.</div>';
+}
+window.updateStaff=(id,key,val)=>{const w=data.staff.find(x=>x.id===id);if(!w)return;if(key==='rate'){if(val===''||Number(val)<0)return;w.rate=Number(val)}else w.name=val.trim()||w.name;save()};
+window.removeStaff=id=>{if(!confirm('Usunąć pracownicę? Wpisy historyczne pozostaną w rozliczeniach.'))return;data.staff=data.staff.filter(w=>w.id!==id);save()};
+window.deleteEntry=id=>{if(confirm('Usunąć ten wpis?')){data.entries=data.entries.filter(e=>e.id!==id);save()}};
+window.editEntry=id=>{const e=data.entries.find(x=>x.id===id);if(!e)return;const d=prompt('Data (RRRR-MM-DD):',e.date);if(d===null)return;const q=prompt('Liczba bukietów:',e.qty);if(q===null)return;const r=prompt('Stawka za bukiet:',e.rate);if(r===null)return;const w=prompt('ID pracownicy ('+data.staff.map(x=>x.id+': '+x.name).join(', ')+'):',e.workerId);if(w===null)return;if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(d)||!Number.isInteger(Number(q))||Number(q)<1||Number(r)<0||!data.staff.some(x=>x.id===Number(w))){alert('Sprawdź wprowadzone dane.');return}Object.assign(e,{date:d,qty:Number(q),rate:Number(r),workerId:Number(w)});save()};
+$('saveEntry').onclick=()=>{const w=selectedWorker(),q=Number($('qty').value),d=$('entryDate').value;if(!w||!d||!Number.isInteger(q)||q<1){alert('Wybierz pracownicę, datę i prawidłową liczbę bukietów.');return}data.entries.push({id:data.nextId++,workerId:w.id,date:d,qty:q,rate:w.rate});$('qty').value=1;save()};
+$('addStaff').onclick=()=>{const n=$('newName').value.trim(),r=Number($('newRate').value);if(!n||!Number.isFinite(r)||r<0){alert('Wpisz nazwisko i prawidłową stawkę.');return}data.staff.push({id:data.nextStaff++,name:n,rate:r});$('newName').value='';save()};
+$('qty').oninput=render;$('worker').onchange=render;
+$('historyMonth').onchange=renderHistory;$('reportMonth').onchange=render;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));['add','history','month','staff'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));render()});
+$('copyReport').onclick=async()=>{const m=$('reportMonth').value||monthNow,es=monthEntries(m);const t='ROZLICZENIE '+m+'\\n'+data.staff.map(w=>{const a=es.filter(e=>e.workerId===w.id);return w.name+': '+a.reduce((s,e)=>s+e.qty,0)+' bukietów, '+money(totalFor(a))}).join('\\n')+'\\nRazem: '+money(totalFor(es));try{await navigator.clipboard.writeText(t);alert('Skopiowano rozliczenie.')}catch{alert(t)}};
+$('csvReport').onclick=()=>{const m=$('reportMonth').value||monthNow,es=monthEntries(m);const rows=[['Pracownica','Data','Liczba bukietów','Stawka','Wynagrodzenie'],...es.map(e=>[data.staff.find(w=>w.id===e.workerId)?.name||'Usunięta',e.date,e.qty,e.rate,(e.qty*e.rate).toFixed(2)])];const csv='\\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='rozliczenie-'+m+'.csv';a.click();URL.revokeObjectURL(a.href)};
+$('entryDate').value=iso(today);$('historyMonth').value=monthNow;$('reportMonth').value=monthNow;
+if(!data.staff.length){data.staff=[{id:data.nextStaff++,name:'Pracownica 1',rate:5},{id:data.nextStaff++,name:'Pracownica 2',rate:5}];save()}else render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
